@@ -16,7 +16,7 @@ const ROTULO_CONFIANCA = {
   baixa: 'leitura duvidosa'
 }
 
-export default function ModalRegisto({ aberto, aoFechar, evento, participante, registo }) {
+export default function ModalRegisto({ aberto, aoFechar, evento, participante, registo, aoImportar }) {
   const { utilizador } = useAuth()
   const toast = useToast()
   const inputFicheiro = useRef(null)
@@ -245,6 +245,18 @@ export default function ModalRegisto({ aberto, aoFechar, evento, participante, r
         </>
       }
     >
+      {/* No telemovel os botoes do cabecalho estao escondidos e so ha o botao
+          flutuante, que abre esta janela. Sem esta porta, quem anda no
+          telemovel nunca descobriria a importacao de varias imagens. */}
+      {!registo && aoImportar && (
+        <p className="campo__ajuda">
+          Tens vários prints da app da balança?{' '}
+          <button type="button" className="btn btn--p" onClick={aoImportar}>
+            Importar de imagens
+          </button>
+        </p>
+      )}
+
       <div className="grelha grelha--2" style={{ alignItems: 'start' }}>
         {/* ---------------- Coluna da foto ---------------- */}
         <div>

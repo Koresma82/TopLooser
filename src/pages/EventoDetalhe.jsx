@@ -6,6 +6,7 @@ import { useToast } from '../contexts/ToastContext'
 import { Carregar, Vazio } from '../components/Comuns'
 import ModalInscricao from '../components/evento/ModalInscricao'
 import ModalRegisto from '../components/evento/ModalRegisto'
+import ModalImportar from '../components/evento/ModalImportar'
 import TabResumo from '../components/evento/TabResumo'
 import TabRegistos from '../components/evento/TabRegistos'
 import TabEvolucao from '../components/evento/TabEvolucao'
@@ -59,6 +60,7 @@ export default function EventoDetalhe() {
   const [separador, setSeparador] = useState('resumo')
   const [modalInscricao, setModalInscricao] = useState(false)
   const [modalRegisto, setModalRegisto] = useState(false)
+  const [modalImportar, setModalImportar] = useState(false)
   const [aAlternar, setAAlternar] = useState(false)
 
   const separadores = podeVerDados ? SEPARADORES : SEPARADORES_ESPECTADOR
@@ -137,9 +139,14 @@ export default function EventoDetalhe() {
             </button>
           )}
           {souParticipante && !telemovel && (
-            <button className="btn btn--principal" onClick={() => setModalRegisto(true)}>
-              Registar pesagem
-            </button>
+            <>
+              <button className="btn" onClick={() => setModalImportar(true)}>
+                Importar de imagens
+              </button>
+              <button className="btn btn--principal" onClick={() => setModalRegisto(true)}>
+                Registar pesagem
+              </button>
+            </>
           )}
           {isAdmin && !telemovel && (
             <Link to="/admin" className="btn">
@@ -293,6 +300,17 @@ export default function EventoDetalhe() {
       <ModalRegisto
         aberto={modalRegisto}
         aoFechar={() => setModalRegisto(false)}
+        evento={evento}
+        participante={euParticipante}
+        aoImportar={() => {
+          setModalRegisto(false)
+          setModalImportar(true)
+        }}
+      />
+
+      <ModalImportar
+        aberto={modalImportar}
+        aoFechar={() => setModalImportar(false)}
         evento={evento}
         participante={euParticipante}
       />

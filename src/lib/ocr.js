@@ -126,6 +126,8 @@ export function normalizarLeitura(bruta) {
 
   return {
     valores,
+    imagem: Number.isInteger(bruta?.imagem) ? bruta.imagem : null,
+    fonte: bruta?.fonte === 'balanca' || bruta?.fonte === 'talao' ? bruta.fonte : null,
     data: dataAceite(bruta?.data),
     hora: typeof bruta?.hora === 'string' ? bruta.hora.trim() : null,
     alturaCm: alturaAceite(bruta?.alturaCm),
@@ -134,6 +136,114 @@ export function normalizarLeitura(bruta) {
     observacoes: typeof bruta?.observacoes === 'string' ? bruta.observacoes.trim() : null,
     ignorados
   }
+}
+
+// ---------------------------------------------------------------------------
+// Juntar várias imagens da mesma pesagem
+// ---------------------------------------------------------------------------
+
+const MESES = [
+  'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'
+]
+
+// "2026-03-12" -> "12 de março de 2026".
+//
+// Existe por causa de um engano real: 12/03/2026 tanto podia ser 12 de março
+// como 3 de dezembro, e nem o autor da app nem o dono da balança acertaram à
+// primeira. Escrito por extenso, um mês trocado salta à vista.
+export function descreverData(iso) {
+  if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return ''
+  const [ano, mes, dia] = iso.split('-')
+  const nome = MESES[Number(mes) - 1]
+  if (!nome) return iso
+  return `${Number(dia)} de ${nome} de ${ano}`
+}
+
+const ORDEM_CONFIANCA = { alta: 0, media: 1, baixa: 2 }
+
+function piorConfianca(a, b) {
+  return (ORDEM_CONFIANCA[b] ?? 1) > (ORDEM_CONFIANCA[a] ?? 1) ? b : a
+}
+
+/**
+ * Junta as leituras que pertencem à mesma pesagem.
+ *
+ * Duas imagens são a mesma pesagem quando têm a mesma data E a mesma hora --
+ * é o caso de quem rola o ecrã da app da balança e tira três prints. A hora
+ * conta: duas pesagens no mesmo dia, de manhã e à noite, são duas pesagens.
+ *
+ * Uma leitura sem data fica sozinha no seu grupo. Adivinhar que pertence à
+ * pesagem do lado seria exactamente o tipo de palpite que mete dados errados
+ * no gráfico.
+ *
+ * Quando duas imagens dão valores diferentes para o mesmo campo, fica o
+ * primeiro e o desacordo é registado em `conflitos`, para o ecrã o poder
+ * mostrar. Não se escolhe um vencedor em silêncio.
+ */
+export function agruparLeituras(leituras) {
+  const grupos = []
+  const porChave = new Map()
+
+  ;(leituras || []).forEach((leitura, indice) => {
+    const numero = leitura.imagem || indice + 1
+    const chave = leitura.data ? `${leitura.data}|${leitura.hora || ''}` : `sem-data-${indice}`
+
+    let grupo = porChave.get(chave)
+    if (!grupo) {
+      grupo = {
+        data: leitura.data,
+        hora: leitura.hora,
+        valores: {},
+        origemDoValor: {},
+        conflitos: [],
+        imagens: [],
+        fonte: leitura.fonte || null,
+        alturaCm: null,
+        farmacia: null,
+        confianca: 'alta',
+        observacoes: [],
+        ignorados: []
+      }
+      porChave.set(chave, grupo)
+      grupos.push(grupo)
+    }
+
+    grupo.imagens.push(numero)
+    grupo.confianca = piorConfianca(grupo.confianca, leitura.confianca)
+    if (!grupo.fonte && leitura.fonte) grupo.fonte = leitura.fonte
+    if (grupo.alturaCm === null && leitura.alturaCm !== null) grupo.alturaCm = leitura.alturaCm
+    if (!grupo.farmacia && leitura.farmacia) grupo.farmacia = leitura.farmacia
+    if (leitura.observacoes) grupo.observacoes.push(leitura.observacoes)
+    leitura.ignorados?.forEach((n) => {
+      if (!grupo.ignorados.includes(n)) grupo.ignorados.push(n)
+    })
+
+    Object.entries(leitura.valores || {}).forEach(([campo, valor]) => {
+      if (!(campo in grupo.valores)) {
+        grupo.valores[campo] = valor
+        grupo.origemDoValor[campo] = numero
+        return
+      }
+      if (grupo.valores[campo] !== valor) {
+        grupo.conflitos.push({
+          campo,
+          nome: CATEGORIAS_POR_ID[campo]?.nome || campo,
+          ficou: grupo.valores[campo],
+          imagemQueFicou: grupo.origemDoValor[campo],
+          tambem: valor,
+          imagemEmDesacordo: numero
+        })
+      }
+    })
+  })
+
+  return grupos.map((g) => ({
+    ...g,
+    observacoes: g.observacoes.join(' '),
+    // Um grupo sem data nenhuma não pode ser gravado sem a pessoa a escolher.
+    precisaDeData: !g.data
+  }))
 }
 
 // ---------------------------------------------------------------------------
@@ -147,15 +257,15 @@ export class ErroLeitura extends Error {
   }
 }
 
-export async function lerTalao(ficheiro) {
-  const { base64, tipo } = await reduzirImagem(ficheiro)
+export const MAXIMO_IMAGENS = 6
 
+async function pedir(pedido) {
   let r
   try {
     r = await fetch(ENDERECO, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ imagemBase64: base64, tipo })
+      body: JSON.stringify(pedido)
     })
   } catch {
     throw new ErroLeitura('Não foi possível contactar o serviço de leitura.', 'sem_rede')
@@ -173,8 +283,48 @@ export async function lerTalao(ficheiro) {
   const corpo = await r.json()
 
   if (!r.ok) {
-    throw new ErroLeitura(corpo?.mensagem || 'Falhou a leitura do talão.', corpo?.erro || 'falha')
+    throw new ErroLeitura(corpo?.mensagem || 'Falhou a leitura.', corpo?.erro || 'falha')
   }
 
-  return { ...normalizarLeitura(corpo.leitura), modelo: corpo.modelo }
+  return corpo
+}
+
+/** Uma imagem só. Mantido para o fluxo do talão da farmácia. */
+export async function lerTalao(ficheiro) {
+  const { base64, tipo } = await reduzirImagem(ficheiro)
+  const corpo = await pedir({ imagemBase64: base64, tipo })
+  const primeira = corpo.leituras?.[0] || corpo.leitura
+  return { ...normalizarLeitura(primeira), modelo: corpo.modelo }
+}
+
+/**
+ * Várias imagens de uma vez, que é o caso dos prints da app da balança: a
+ * pesagem toda não cabe num ecrã, e vêm três ou quatro da mesma pesagem.
+ *
+ * Vai tudo num pedido só -- o modelo vê as imagens em conjunto e consegue
+ * numerá-las. Quem decide o que pertence a quem é `agruparLeituras`, aqui no
+ * cliente, por data e hora: código determinístico, que se pode testar, em vez
+ * de depender de o modelo agrupar bem.
+ */
+export async function lerImagens(ficheiros) {
+  const lista = Array.from(ficheiros || []).slice(0, MAXIMO_IMAGENS)
+  if (!lista.length) throw new ErroLeitura('Escolhe pelo menos uma imagem.', 'sem_imagem')
+
+  const imagens = []
+  for (const ficheiro of lista) {
+    imagens.push(await reduzirImagem(ficheiro))
+  }
+
+  const corpo = await pedir({ imagens })
+  const brutas = corpo.leituras || (corpo.leitura ? [corpo.leitura] : [])
+  const normalizadas = brutas.map((b, i) => {
+    const n = normalizarLeitura(b)
+    return { ...n, imagem: n.imagem || i + 1 }
+  })
+
+  return {
+    pesagens: agruparLeituras(normalizadas),
+    ficheiros: lista,
+    modelo: corpo.modelo
+  }
 }

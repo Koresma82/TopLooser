@@ -1,5 +1,60 @@
 # TopLooser — correcção do arranque preso
 
+## 7 de dezembro, 23h30 — importar pesagens de várias imagens
+
+Terceira porta de entrada, a juntar às duas que já havia. **A entrada à
+mão e o talão da farmácia ficam exactamente como estavam.**
+
+**O que mudou de desenho:** as três imagens de exemplo eram da *mesma*
+pesagem — a app da balança não cabe num ecrã e a pessoa rola e tira
+vários prints, todos com `12/03/2026 07:23` no topo. Portanto não é
+"uma imagem, uma pesagem": é juntar pela data e hora.
+
+- `netlify/functions/ler-talao.js` — aceita até 6 imagens num pedido só,
+  reconhece talões de farmácia **e** prints de app de balança, e devolve
+  uma entrada por imagem. O formato antigo (uma imagem) continua a
+  funcionar, para um deploy a meio não partir uma app em cache.
+- `src/lib/ocr.js` — `lerImagens()` e `agruparLeituras()`. Quem agrupa é
+  código determinístico aqui no cliente, por data e hora, e não o modelo:
+  assim pode ser testado.
+- `src/components/evento/ModalImportar.jsx` — ecrã novo de confirmação.
+- `EventoDetalhe` e `ModalRegisto` — as portas de entrada, no computador
+  e no telemóvel.
+
+**Campos que saem da balança:** peso, massa gorda (%), massa de gordura
+(kg), massa sem gordura (kg), água, gordura visceral. O IMC não é lido de
+propósito — a app calcula-o a partir do peso e da altura, e dois métodos
+diferentes dariam números diferentes no mesmo gráfico.
+
+**Decisões que valem a pena saber:**
+
+*Nada é gravado sem alguém ver.* Lê-se tudo de uma vez e mostra-se a
+lista; um toque grava todas. Continua a ser "gravar logo", no sentido de
+não haver formulários um a um, mas um 6 lido como 8 não entra em silêncio.
+
+*A data aparece por extenso* — "12 de março de 2026". O campo numérico
+ficou escondido atrás de um "Corrigir a data", porque o input nativo
+mostra a data no formato do sistema e chegava a contradizer visualmente a
+linha de cima. `12/03/2026` enganou toda a gente que mexeu nisto, autor
+da app incluído.
+
+*Datas no futuro são recusadas* e as imagens em desacordo são
+assinaladas, com o valor de cada uma e a imagem de onde veio. Fica o
+primeiro, mas diz-se qual foi e deixa-se corrigir.
+
+**Ensaiado:** 35 testes à lógica de agrupamento, conflitos, datas e
+limites — incluindo os valores reais das três imagens. E o ecrã corrido a
+sério num iPhone 13 simulado, com o serviço de leitura substituído por um
+duplo: três imagens entram, sai uma pesagem com seis campos, o aviso de
+desacordo aparece, e nenhum erro em consola.
+
+**Para produção é preciso:** a `ANTHROPIC_API_KEY` nas variáveis do
+Netlify — a mesma que já serve o talão da farmácia. Se já lá está, não é
+preciso fazer nada. Continua a ser só do servidor: nunca `VITE_`, nunca
+no `SECRETS_SCAN_OMIT_KEYS`.
+
+---
+
 ## 7 de dezembro, 22h30 — o login na app instalada do iPhone
 
 Com tudo o resto já resolvido, a avaria ficou isolada e é real:
