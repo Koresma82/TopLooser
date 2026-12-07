@@ -1,6 +1,50 @@
 # TopLooser — correcção do arranque preso
 
-## 7 de dezembro — retirada a retoma automática
+## 7 de dezembro, 22h — REVERTIDO: o `_redirects` volta
+
+**O login com a Google deixou de funcionar, no iPhone e no PC.** No
+telemóvel o botão fica em "A entrar…" para sempre; no PC fica em ciclo e
+não passa do ecrã da Google.
+
+A causa fui eu. A única coisa que mexi hoje no caminho do login foi
+apagar o `public/_redirects` (ver "1." mais abaixo). Isso activou o proxy
+`/__/auth/*` do `netlify.toml`, que estava adormecido desde que foi
+escrito — e o proxy sozinho não chega. Precisa de duas metades:
+
+1. `VITE_FB_AUTH_DOMAIN = toplooser.netlify.app` nas variáveis do site;
+2. `https://toplooser.netlify.app/__/auth/handler` registado como URI de
+   redireccionamento no cliente OAuth, em **Google Auth Platform →
+   Clients**.
+
+Sem a segunda, a Google recusa o regresso e o login fica em ciclo — que é
+exactamente o que se vê.
+
+O raciocínio que me levou a apagar o ficheiro estava certo em abstracto: a
+documentação da Netlify diz mesmo que o `_redirects` é processado primeiro
+e tapa o `netlify.toml`. O erro foi outro — activei uma regra sem poder
+verificar se as condições dela estavam reunidas, e as condições não
+estavam. O `_redirects` que eu julgava ser o bug era, na prática, o que
+mantinha o login a funcionar.
+
+**Feito:**
+
+- `public/_redirects` reposto, igual ao original, byte a byte.
+- O proxy `/__/auth/*` ficou **comentado** no `netlify.toml`, com as
+  condições escritas por cima. Assim deixa de ser uma armadilha à espera
+  de quem apague o `_redirects` sem saber do resto.
+
+**Nota sobre o "missing initial state" de outubro:** continua por
+resolver, e a ordem certa para lhe pegar é a inversa da que eu segui —
+primeiro `VITE_FB_AUTH_DOMAIN` e o URI no OAuth, confirmar o login num
+deploy de `test`, e só então apagar o `_redirects`. Nunca ao contrário.
+
+As restantes correcções mantêm-se todas: o `AuthContext` que já não prende
+a app ao Firestore, o long-polling, os prazos nas listas e o vigia. Essas
+não tocam no login.
+
+---
+
+## 7 de dezembro, 21h — retirada a retoma automática
 
 O painel do vigia apareceu no iPhone com `build 2026-12-07 21:57 · prod`,
 `erros nenhum` e **`espera 2s`**. Os 2 segundos denunciaram tudo: o vigia
