@@ -1,6 +1,50 @@
 # TopLooser — correcção do arranque preso
 
-4 de dezembro de 2026
+## 7 de dezembro — retirada a retoma automática
+
+O painel do vigia apareceu no iPhone com `build 2026-12-07 21:57 · prod`,
+`erros nenhum` e **`espera 2s`**. Os 2 segundos denunciaram tudo: o vigia
+só mostra o painel aos 15, portanto aquele painel não veio do vigia —
+veio da retoma automática do modo autónomo, que tinha um erro grosseiro:
+
+```js
+window.addEventListener('pagehide', function () {
+  if (!haSessao()) escrever(CHAVE_PENDENTE, String(Date.now()))
+})
+```
+
+Isto marcava "a meio de um login" sempre que a app era escondida **sem
+sessão iniciada** — ou seja, sempre que a app instalada no ecrã inicial
+era fechada no ecrã de entrada, que é o caso normal. Na abertura seguinte
+a retoma via a marca, concluía que o webview tinha ficado suspenso a
+voltar do Google, e recarregava. Duas vezes. À terceira desistia e
+mostrava o painel, de imediato, porque esse caminho chamava
+`mostrarPainel()` sem passar pelo relógio dos 15 segundos.
+
+A app estava boa. Era o vigia que a recarregava em ciclo e depois a
+acusava de avariada.
+
+**Feito:** a retoma foi retirada por inteiro — não remendada. Era uma
+mitigação especulativa para o bloqueio de outubro em modo autónomo, e
+esse bloqueio explica-se muito melhor pelo `public/_redirects`, que
+tapava o proxy `/__/auth/*` e fazia o handler de autenticação do Firebase
+devolver o HTML da app (ver ponto 1 abaixo). Uma correcção automática que
+dispara sozinha com um palpite errado é pior do que não ter correcção
+nenhuma.
+
+O vigia fica, e fica só como instrumento: observa, relata, não mexe. A
+linha "sessão" ainda diz "a meio de um login" quando o Firebase tem um
+redireccionamento por concluir, mas isso é leitura, não acção.
+
+**Ensaiado:** app instalada, deslogada, três ciclos de esconder e voltar
+a mostrar → **nenhuma recarga** e nenhum painel. Com o Firestore
+encravado, a app continua a desenhar-se aos 3 s e a lista desiste aos 15
+com a mensagem certa. Com o bundle partido, o painel aparece aos 15 s e
+diz `espera 15s` — não 2.
+
+---
+
+## 4 de dezembro — as três causas de origem
 
 Partiu do relatório: *"de vez em quando abro no telemóvel e fica assim"*,
 com a app parada no "A carregar…" no Safari do iPhone, em 5G, aberta a

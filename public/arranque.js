@@ -24,43 +24,12 @@
   var INTERVALO_MS = 1000
   var MAXIMO_DE_ERROS = 4
 
-  var CHAVE_PENDENTE = 'toplooser:auth-pendente'
-  var CHAVE_RECARGAS = 'toplooser:auth-recargas'
-  var VALIDADE_DA_MARCA_MS = 5 * 60 * 1000
-  var ESPERA_APOS_REGRESSO_MS = 1500
-  var LIMITE_DE_RECARGAS = 2
-
   var erros = []
   var painel = null
   var relogio = null
-  var agendada = null
   var arranque = Date.now()
 
   /* ---------------------------------------------------------------- bases */
-
-  function ler(chave) {
-    try {
-      return window.localStorage.getItem(chave)
-    } catch (e) {
-      return null
-    }
-  }
-
-  function escrever(chave, valor) {
-    try {
-      window.localStorage.setItem(chave, valor)
-    } catch (e) {
-      /* modo privado ou armazenamento cheio */
-    }
-  }
-
-  function apagar(chave) {
-    try {
-      window.localStorage.removeItem(chave)
-    } catch (e) {
-      /* nada a fazer */
-    }
-  }
 
   function versaoDoBuild() {
     var meta = document.querySelector('meta[name="toplooser-build"]')
@@ -123,18 +92,6 @@
     return texto.indexOf('A carregar') !== -1 && texto.replace(/\s+/g, ' ').trim().length < 40
   }
 
-  function haSessao() {
-    try {
-      for (var i = 0; i < window.localStorage.length; i += 1) {
-        var chave = window.localStorage.key(i)
-        if (chave && chave.indexOf('firebase:authUser:') === 0) return true
-      }
-    } catch (e) {
-      return false
-    }
-    return false
-  }
-
   function estadoDaSessao() {
     try {
       for (var i = 0; i < window.localStorage.length; i += 1) {
@@ -155,9 +112,10 @@
     return 'sem sessao guardada'
   }
 
+  // So para o painel dizer em que pe estao as coisas. O Firebase deixa esta
+  // chave em sessionStorage enquanto um redireccionamento de login esta por
+  // concluir. E leitura, nada mais: o vigia nao age com base nisto.
   function autenticacaoPendente() {
-    var marca = Number(ler(CHAVE_PENDENTE))
-    if (marca && Date.now() - marca < VALIDADE_DA_MARCA_MS) return true
     try {
       for (var i = 0; i < window.sessionStorage.length; i += 1) {
         var chave = window.sessionStorage.key(i)
@@ -284,83 +242,29 @@
     painel = null
   }
 
-  /* --------------------------------------------------------------- retoma */
-
-  function recargasFeitas() {
-    return Number(ler(CHAVE_RECARGAS)) || 0
-  }
-
-  function cancelarAgendamento() {
-    if (agendada) {
-      clearTimeout(agendada)
-      agendada = null
-    }
-  }
-
-  function recarregarParaAcordar() {
-    var feitas = recargasFeitas()
-    if (feitas >= LIMITE_DE_RECARGAS) {
-      apagar(CHAVE_PENDENTE)
-      apagar(CHAVE_RECARGAS)
-      mostrarPainel()
-      return
-    }
-    escrever(CHAVE_RECARGAS, String(feitas + 1))
-    recarregar()
-  }
-
-  function avaliarRetoma() {
-    cancelarAgendamento()
-    if (!emModoAutonomo()) return
-    if (document.visibilityState !== 'visible') return
-    if (haSessao() && !aindaACarregar()) return
-    if (!autenticacaoPendente()) return
-
-    // Damos primeiro uma oportunidade ao Firebase de resolver sozinho, agora
-    // que o webview voltou a correr.
-    agendada = setTimeout(function () {
-      agendada = null
-      if (haSessao() && !aindaACarregar()) {
-        apagar(CHAVE_PENDENTE)
-        apagar(CHAVE_RECARGAS)
-        return
-      }
-      if (!autenticacaoPendente()) return
-      recarregarParaAcordar()
-    }, ESPERA_APOS_REGRESSO_MS)
-  }
-
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') avaliarRetoma()
-    else cancelarAgendamento()
-  })
-
-  window.addEventListener('pageshow', function (e) {
-    if (e && e.persisted) avaliarRetoma()
-  })
-
-  window.addEventListener('focus', avaliarRetoma)
-
   /* --------------------------------------------------------------- relogio */
+
+  // O vigia observa e relata. Nao recarrega a app sozinho.
+  //
+  // Houve aqui uma "retoma" que, em modo autonomo, recarregava a pagina a
+  // tentar acordar um webview suspenso. Fazia mais mal do que bem: marcava
+  // "a meio de um login" em qualquer pagehide sem sessao -- ou seja, sempre
+  // que a app instalada era fechada no ecra de entrada -- e na abertura
+  // seguinte recarregava duas vezes e acusava de avaria uma app que estava
+  // boa. Uma correccao automatica que dispara sozinha com um palpite errado
+  // e pior do que nao ter correccao nenhuma.
+  //
+  // O bloqueio que ela tentava contornar explica-se pelo public/_redirects,
+  // que tapava o proxy /__/auth/* do netlify.toml e fazia o handler de
+  // autenticacao do Firebase devolver o HTML da app. Isso ja esta corrigido.
 
   relogio = setInterval(function () {
     if (!aindaACarregar()) {
       esconderPainel()
-      if (haSessao()) {
-        apagar(CHAVE_PENDENTE)
-        apagar(CHAVE_RECARGAS)
-      }
       clearInterval(relogio)
       relogio = null
       return
     }
     if (Date.now() - arranque >= LIMITE_MS) mostrarPainel()
   }, INTERVALO_MS)
-
-  // Deixa a marca de "a meio de um login" quando a pagina sai para o Google.
-  window.addEventListener('pagehide', function () {
-    if (!haSessao()) escrever(CHAVE_PENDENTE, String(Date.now()))
-  })
-
-  avaliarRetoma()
 })()
