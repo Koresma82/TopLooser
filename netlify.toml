@@ -68,38 +68,43 @@
 #
 # Tem de vir ANTES da regra /* das paginas, senao e esta a apanhar o pedido.
 #
-# ATENCAO -- ESTA REGRA ESTA INACTIVA DE PROPOSITO.
+# O caso que isto resolve de verdade, confirmado a 7 de dezembro na app
+# instalada no ecra inicial do iPhone: em modo autonomo o iOS abre o
+# accounts.google.com numa FOLHA separada, por ser outro dominio. A pessoa
+# escolhe a conta, a folha fecha -- e a app nunca recebe o resultado, porque a
+# folha e um contexto de navegacao a parte, com armazenamento proprio. Volta-se
+# ao ecra de entrada como se nada tivesse acontecido.
 #
-# O public/_redirects tem um /* que apanha tudo, e a Netlify processa o
-# _redirects ANTES do netlify.toml. Ou seja: esta regra nunca e consultada.
+# Com o login a acontecer em toplooser.netlify.app, o iOS nao sai da app: a
+# navegacao fica dentro do "scope" do manifesto ("/"). E por isso que esta e a
+# solucao recomendada pela equipa do Firebase, e nao um truque qualquer.
 #
-# A 4 de dezembro apaguei o _redirects para a activar. Resultado: o login com
-# a Google deixou de funcionar, no iPhone e no PC. Ficou a descoberto que o
-# proxy sozinho nao chega -- precisa das duas metades, e a segunda nao estava
-# feita:
+# ESTA REGRA SO FUNCIONA COM AS OUTRAS TRES METADES FEITAS:
 #
-#   1. VITE_FB_AUTH_DOMAIN = toplooser.netlify.app  (em vez de
-#      toplooser-prod.firebaseapp.com), nas variaveis do site na Netlify;
-#   2. https://toplooser.netlify.app/__/auth/handler registado como URI de
-#      redireccionamento no cliente OAuth, em Google Auth Platform > Clients.
+#   1. public/_redirects apagado (feito -- o /* dele era processado ANTES
+#      deste ficheiro e engolia este proxy);
+#   2. VITE_FB_AUTH_DOMAIN = toplooser.netlify.app nas variaveis do site;
+#   3. em Google Auth Platform > Clients, no cliente web do Firebase:
+#      - origem JavaScript autorizada: https://toplooser.netlify.app
+#      - URI de redireccionamento: https://toplooser.netlify.app/__/auth/handler
 #
-# Sem o ponto 2, a Google recusa o regresso e o login fica em ciclo.
+# A 4 de dezembro fiz o 1 sem o 3 e parti o login em todo o lado. A ordem
+# segura e: 3 primeiro (so acrescenta, nao parte nada), depois 1, e o 2 em
+# ULTIMO -- porque e o 2 que liga tudo.
 #
-# Enquanto a VITE_FB_AUTH_DOMAIN for toplooser-prod.firebaseapp.com, o login
-# faz-se directamente no dominio do Firebase e esta regra nao faz falta
-# nenhuma. Nessa configuracao tudo funciona -- com a ressalva conhecida de o
-# Safari poder dar "missing initial state" por bloquear armazenamento de
-# terceiros.
+# PARA VOLTAR ATRAS basta repor VITE_FB_AUTH_DOMAIN em
+# toplooser-prod.firebaseapp.com e refazer o deploy. Uma variavel, sem mexer
+# em codigo: o proxy deixa de ser usado e o login volta ao dominio do Firebase.
 #
-# PARA ACTIVAR, pela ordem certa e nao antes: fazer 1 e 2, confirmar o login
-# num deploy de test, e so depois apagar o public/_redirects. Os passos estao
-# no GUIA.md, parte 6.
+# Nos contextos dev e test o proxy aponta para o projecto de producao, mas la a
+# VITE_FB_AUTH_DOMAIN continua a ser a do projecto de teste, por isso esta
+# regra nao chega a ser usada.
 # ---------------------------------------------------------------------------
-# [[redirects]]
-#   from = "/__/auth/*"
-#   to = "https://toplooser-prod.firebaseapp.com/__/auth/:splat"
-#   status = 200
-#   force = true
+[[redirects]]
+  from = "/__/auth/*"
+  to = "https://toplooser-prod.firebaseapp.com/__/auth/:splat"
+  status = 200
+  force = true
 
 [[redirects]]
   from = "/*"

@@ -1,6 +1,42 @@
 # TopLooser — correcção do arranque preso
 
-## 7 de dezembro, 22h30 — o atalho deixa de ficar preso na versão antiga
+## 7 de dezembro, 22h30 — o login na app instalada do iPhone
+
+Com tudo o resto já resolvido, a avaria ficou isolada e é real:
+
+Na app instalada no ecrã inicial, o iOS abre o `accounts.google.com`
+numa **folha separada**, por ser outro domínio. Escolhe-se a conta, a
+folha fecha — e a app nunca recebe o resultado, porque a folha é um
+contexto de navegação à parte, com armazenamento próprio. Volta-se ao
+ecrã de entrada como se nada tivesse acontecido.
+
+A solução é a recomendada pela equipa do Firebase: pôr o login a
+acontecer no próprio domínio do site. Assim o iOS não sai da app e a
+navegação fica dentro do `scope` do manifesto.
+
+**Neste pacote (passos 1 e 2 de 3):**
+
+- `public/_redirects` apagado — o `/*` dele era processado antes do
+  `netlify.toml` e engolia o proxy;
+- proxy `/__/auth/*` reactivado no `netlify.toml`, com as condições todas
+  escritas por cima.
+
+**Falta o passo 3, que é na Google e tem de ser feito PRIMEIRO** (ver a
+mensagem/README): registar a origem e o URI de redireccionamento no
+cliente OAuth. Foi exactamente isto que faltou a 4 de dezembro e que
+partiu o login em todo o lado.
+
+**Ordem segura:** Google primeiro (só acrescenta, não parte nada), depois
+este deploy, e a variável `VITE_FB_AUTH_DOMAIN` em **último** — é ela que
+liga tudo.
+
+**Rollback:** repor `VITE_FB_AUTH_DOMAIN` em
+`toplooser-prod.firebaseapp.com` e refazer o deploy. Uma variável, sem
+mexer em código.
+
+---
+
+## 7 de dezembro, 22h15 — o atalho deixa de ficar preso na versão antiga
 
 Até aqui, a cada deploy era preciso apagar o atalho do ecrã inicial e
 voltar a criá-lo para o telemóvel ver a versão nova.
