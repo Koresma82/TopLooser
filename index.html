@@ -16,6 +16,16 @@
     <meta name="apple-mobile-web-app-title" content="TopLooser" />
 
     <title>TopLooser</title>
+
+    <!--
+      Vigia do arranque. Carregado antes do bundle da app, e de propósito sem
+      "defer": tem de estar a ouvir desde o primeiro instante para apanhar
+      erros que aconteçam enquanto os módulos da app carregam. Não faz parte
+      do build, por isso continua a funcionar mesmo que algo rebente a
+      carregar. O vite.config.js injecta aqui uma meta "toplooser-build" com
+      a data da compilação, que o vigia mostra no painel de diagnóstico.
+    -->
+    <script src="/arranque.js"></script>
   </head>
   <body>
     <div id="root"></div>

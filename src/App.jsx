@@ -10,7 +10,7 @@ import Admin from './pages/Admin'
 
 function Protegida({ children, apenasAdmin = false }) {
   const { utilizador, isAdmin, aCarregar } = useAuth()
-  if (aCarregar) return <Carregar />
+  if (aCarregar) return <Carregar arranque />
   if (!utilizador) return <Navigate to="/entrar" replace />
   if (apenasAdmin && !isAdmin) return <Navigate to="/" replace />
   return children

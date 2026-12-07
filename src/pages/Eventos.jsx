@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
-import { useEventos, useMinhasInscricoes } from '../hooks/useEventos'
+import { useEventos, useMinhasInscricoes, descreverErro } from '../hooks/useEventos'
 import { Carregar, Vazio } from '../components/Comuns'
 import { estadoEvento, ROTULO_ESTADO, progressoEvento } from '../lib/calculos'
 import { categoriasDoEvento } from '../lib/categorias'
@@ -62,6 +62,17 @@ export default function Eventos() {
   const { ids } = useMinhasInscricoes()
 
   if (aCarregar) return <Carregar texto="A carregar eventos…" />
+
+  if (erro) {
+    return (
+      <Vazio titulo="Não foi possível carregar os eventos">
+        {descreverErro(erro)}{' '}
+        <button type="button" className="btn" onClick={() => window.location.reload()}>
+          Tentar de novo
+        </button>
+      </Vazio>
+    )
+  }
 
   const meus = eventos.filter((e) => ids.includes(e.id))
   const outros = eventos.filter((e) => !ids.includes(e.id))

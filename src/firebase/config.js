@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth, GoogleAuthProvider } from 'firebase/auth'
-import { getFirestore } from 'firebase/firestore'
+import { initializeFirestore } from 'firebase/firestore'
 import { getStorage } from 'firebase/storage'
 
 const firebaseConfig = {
@@ -20,7 +20,19 @@ export const EMAIL_ADMIN = (import.meta.env.VITE_ADMIN_EMAIL || 'koresma@gmail.c
 const app = initializeApp(firebaseConfig)
 
 export const auth = getAuth(app)
-export const db = getFirestore(app)
+
+// O Firestore fala por omissão através de WebChannel, que precisa de uma
+// ligação de longa duração. Em redes móveis, atrás de proxies ou quando o
+// Safari abre a página a partir de outra app, essa ligação fica muitas vezes a
+// meio: não liga nem falha. O Firestore não desiste — tenta outra vez para
+// sempre — e quem estiver à espera de um getDoc fica à espera indefinidamente.
+//
+// Com esta opção o SDK percebe sozinho que o WebChannel não está a passar e
+// muda para long-polling, que atravessa essas redes.
+export const db = initializeFirestore(app, {
+  experimentalAutoDetectLongPolling: true
+})
+
 export const storage = getStorage(app)
 
 export const googleProvider = new GoogleAuthProvider()

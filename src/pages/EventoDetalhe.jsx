@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useEvento } from '../hooks/useEventos'
+import { useEvento, descreverErro } from '../hooks/useEventos'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import { Carregar, Vazio } from '../components/Comuns'
@@ -52,7 +52,8 @@ export default function EventoDetalhe() {
     souParticipante,
     euParticipante,
     podeVerDados,
-    aCarregar
+    aCarregar,
+    erro
   } = useEvento(eventoId)
 
   const [separador, setSeparador] = useState('resumo')
@@ -71,6 +72,17 @@ export default function EventoDetalhe() {
   }, [separadores, separador])
 
   if (aCarregar) return <Carregar texto="A carregar o desafio…" />
+
+  if (erro && !evento) {
+    return (
+      <Vazio titulo="Não foi possível carregar o desafio">
+        {descreverErro(erro)}{' '}
+        <button type="button" className="btn" onClick={() => window.location.reload()}>
+          Tentar de novo
+        </button>
+      </Vazio>
+    )
+  }
 
   if (!evento) {
     return (

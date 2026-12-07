@@ -6,8 +6,33 @@ import react from '@vitejs/plugin-react'
 // no Netlify os valores vêm das variáveis de ambiente do site.
 const AMBIENTES = { dev: 'dev', test: 'test', prod: 'prod' }
 
+// Carimbo do build, injectado no index.html como <meta name="toplooser-build">.
+// O vigia (public/arranque.js) mostra-o no painel de diagnóstico, para se saber
+// de imediato se o telemóvel está a correr a versão publicada ou uma cópia
+// antiga que o Safari guardou em cache.
+function carimboDoBuild(modo) {
+  const agora = new Date()
+  const data = agora.toISOString().slice(0, 16).replace('T', ' ')
+  return data + ' UTC · ' + (AMBIENTES[modo] || modo)
+}
+
+function carimbar(modo) {
+  return {
+    name: 'toplooser-carimbo-do-build',
+    transformIndexHtml() {
+      return [
+        {
+          tag: 'meta',
+          attrs: { name: 'toplooser-build', content: carimboDoBuild(modo) },
+          injectTo: 'head'
+        }
+      ]
+    }
+  }
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  plugins: [react(), carimbar(mode)],
 
   server: {
     port: 5173,

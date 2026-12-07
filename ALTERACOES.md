@@ -1,0 +1,174 @@
+# TopLooser — correcção do arranque preso
+
+4 de dezembro de 2026
+
+Partiu do relatório: *"de vez em quando abro no telemóvel e fica assim"*,
+com a app parada no "A carregar…" no Safari do iPhone, em 5G, aberta a
+partir do WhatsApp.
+
+Não era um problema só. Eram três, e os três estavam no que está em
+produção.
+
+---
+
+## 1. O `_redirects` tapava o proxy de autenticação  *(o mais grave)*
+
+`public/_redirects` tinha uma regra única:
+
+```
+/*    /index.html   200
+```
+
+A documentação da Netlify diz que *"rules in the `_redirects` file are
+always processed first, followed by rules in the Netlify configuration
+file"*. Como essa regra apanha tudo, o proxy `/__/auth/*` do
+`netlify.toml` **nunca chegava a ser consultado**: os pedidos ao handler
+de autenticação do Firebase recebiam o HTML da app.
+
+É a origem do `missing initial state` apanhado no iPhone em outubro. A
+correcção estava no `netlify.toml` desde essa altura, mas estava tapada.
+
+**Feito:** `public/_redirects` apagado. O `netlify.toml` já tem as duas
+regras pela ordem certa — primeiro o proxy, depois o apanha-tudo da SPA.
+
+---
+
+## 2. O `AuthContext` prendia a app ao Firestore
+
+Em `src/contexts/AuthContext.jsx`, dentro do `onAuthStateChanged`:
+
+```js
+const entradaNova = await guardarPerfil(u)   // getDoc + setDoc
+...
+setACarregar(false)                           // só depois disto
+```
+
+`guardarPerfil` fala com o Firestore. Quando o Firestore encrava não
+devolve erro: fica calado e volta a tentar indefinidamente. O `getDoc`
+nunca resolvia nem rejeitava, o `catch` nunca disparava, o
+`setACarregar(false)` nunca corria — e o ecrã ficava no "A carregar…"
+para sempre. Não havia temporizador nenhum.
+
+**Feito:** a app aparece assim que o Auth responde. Saber quem entrou não
+depende do Firestore. O perfil passa a ser gravado em segundo plano; se
+falhar, perde-se uma contagem de entrada na auditoria e mais nada. Há
+ainda um prazo de 10 segundos para o caso de o Auth não responder de todo.
+
+---
+
+## 3. O Firestore encravava em redes móveis
+
+`src/firebase/config.js` usava `getFirestore(app)`. O transporte por
+omissão é WebChannel, que precisa de uma ligação de longa duração — e
+essa ligação fica muitas vezes a meio em redes móveis, atrás de proxies,
+ou quando o Safari abre a página a partir de outra app.
+
+**Feito:** `initializeFirestore` com `experimentalAutoDetectLongPolling`,
+que faz o SDK perceber sozinho que o WebChannel não está a passar e mudar
+para long-polling.
+
+---
+
+## Além disso
+
+**Listas com prazo.** As páginas de eventos ficavam a rodar para sempre
+pela mesma razão (o `onSnapshot` não chama nem dados nem erro). Passam a
+desistir ao fim de 15 segundos e a mostrar o que aconteceu, com um botão
+para tentar de novo.
+
+**Vigia do arranque** (`public/arranque.js`). JavaScript simples,
+carregado pelo `index.html` antes do bundle, sem React e sem Firebase —
+continua a funcionar mesmo que um módulo rebente a carregar. Ao fim de 15
+segundos com a app presa a arrancar, tapa o ecrã com um painel de
+diagnóstico: data do build, rede, sessão, se é browser ou app instalada, e
+os erros apanhados, mais os botões *Tentar de novo* e *Limpar sessão e
+recomeçar*.
+
+Trata também do bug do Safari em modo autónomo: na app instalada no ecrã
+inicial, o webview fica suspenso ao voltar de `accounts.google.com` e o
+JavaScript deixa de correr. Quando a app volta a estar visível, o vigia
+força uma recarga para a acordar — no máximo duas vezes, para não entrar
+em ciclo.
+
+**Carimbo do build.** O `vite.config.js` injecta no HTML uma meta com a
+data de compilação, que o vigia mostra. Serve para responder de imediato à
+pergunta que arrastámos semanas: se disser "desconhecido (build antigo)"
+ou uma data velha, o telemóvel está a correr uma versão anterior e o
+problema é de deploy, não de código.
+
+---
+
+## Ficheiros alterados
+
+```
+apagado   public/_redirects
+novo      public/arranque.js
+novo      ALTERACOES.md
+M         index.html                      carrega o vigia
+M         vite.config.js                  carimbo do build
+M         src/firebase/config.js          long-polling
+M         src/contexts/AuthContext.jsx    não espera pelo Firestore
+M         src/hooks/useEventos.js         prazo e descreverErro()
+M         src/pages/Eventos.jsx           mostra o erro
+M         src/pages/EventoDetalhe.jsx     mostra o erro
+M         src/components/Comuns.jsx       data-arranque no spinner
+M         src/App.jsx                     marca o spinner de arranque
+```
+
+Nenhum ficheiro teu de configuração vai no pacote: os `.env.*` e o
+`.firebaserc` ficam como estão.
+
+---
+
+## Ensaiado
+
+Compilado e corrido num iPhone 13 simulado (Playwright), com o SDK do
+Firebase substituído por um duplo que reproduz a avaria — a autenticação
+responde, o Firestore fica calado para sempre:
+
+| cenário | antes | agora |
+|---|---|---|
+| Firestore encravado, 3 s | preso no "A carregar…" | app desenhada e utilizável |
+| Firestore encravado, 17 s | preso | "O servidor não respondeu", com *Tentar de novo* |
+| app desenhada mas lista a carregar | — | o vigia **não** aparece (correcto) |
+| bundle que rebenta a carregar | ecrã preto | painel do vigia com o erro exacto |
+| app que arranca aos 18 s | — | o painel desaparece sozinho |
+
+O build de produção foi verificado: a meta do carimbo e o `arranque.js`
+ficam ambos no `dist/`.
+
+---
+
+## Como aplicar
+
+```
+git checkout dev
+# descompactar por cima
+git add -A
+git commit -m "Corrige o arranque preso: _redirects, AuthContext e long-polling"
+git push origin dev
+```
+
+Confirmar no deploy de dev, depois merge para `test` e para `main`.
+
+Depois do deploy de produção, vale a pena repetir no iPhone o caminho que
+falhava: abrir o link a partir do WhatsApp e entrar com a Google.
+
+---
+
+## Por resolver
+
+**O proxy de autenticação aponta sempre para produção.** A regra
+`/__/auth/*` do `netlify.toml` envia para `toplooser-prod.firebaseapp.com`
+em todos os contextos, incluindo os deploys de `dev` e `test`. Enquanto a
+`VITE_FB_AUTH_DOMAIN` desses contextos continuar a ser
+`toplooser-test.firebaseapp.com`, a regra não é usada lá e não faz mal
+nenhum. Só é preciso mexer se quiseres o mesmo truque do domínio próprio
+nos ambientes de teste — e aí convém fazê-lo com cuidado, porque no
+`netlify.toml` os redirects por contexto substituem os globais em bloco,
+e a regra da SPA teria de ser repetida.
+
+**`.env.development` e `.env.production` estão a mais.** Os modos deste
+projecto chamam-se `dev`, `test` e `prod`, portanto o Vite carrega
+`.env.dev`, `.env.test` e `.env.prod`. Aqueles dois nunca são lidos e só
+baralham quem for à procura. Podes apagá-los.

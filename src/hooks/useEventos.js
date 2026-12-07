@@ -15,6 +15,38 @@ function ordenarDocs(snap) {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
 }
 
+// Quanto tempo se espera por uma resposta do Firestore antes de desistir.
+const PRAZO_MS = 15000
+
+// O Firestore, quando a rede engasga, não devolve erro: fica calado e volta a
+// tentar indefinidamente. Sem isto, o onSnapshot nunca chamava nem o callback
+// de dados nem o de erro, e a página ficava a rodar para sempre. Ao fim do
+// prazo damos a espera por perdida e deixamos a página mostrar o que
+// aconteceu, com um botão para tentar de novo.
+function useComPrazo(aCarregar, setACarregar, setErro, dependencias) {
+  useEffect(() => {
+    if (!aCarregar) return undefined
+    const t = setTimeout(() => {
+      setErro(new Error('sem-resposta'))
+      setACarregar(false)
+    }, PRAZO_MS)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aCarregar, ...dependencias])
+}
+
+// Mensagem para a pessoa, a partir do que correu mal.
+export function descreverErro(erro) {
+  if (!erro) return ''
+  if (erro.message === 'sem-resposta') {
+    return 'O servidor não respondeu. Pode ser a ligação à internet.'
+  }
+  if (erro.code === 'permission-denied') {
+    return 'Não tens permissão para ver isto.'
+  }
+  return 'Não foi possível carregar os dados.'
+}
+
 // ---------------------------------------------------------------------------
 // Lista de eventos
 // ---------------------------------------------------------------------------
@@ -41,6 +73,8 @@ export function useEventos() {
       }
     )
   }, [])
+
+  useComPrazo(aCarregar, setACarregar, setErro, [])
 
   return { eventos, aCarregar, erro }
 }
@@ -193,6 +227,8 @@ export function useEvento(eventoId) {
     })
   }, [numeros, anexos])
 
+  useComPrazo(aCarregar, setACarregar, setErro, [eventoId])
+
   return {
     evento,
     participantes,
@@ -206,3 +242,4 @@ export function useEvento(eventoId) {
     erro
   }
 }
+

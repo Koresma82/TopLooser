@@ -16,9 +16,13 @@ export function IconeMarca({ nome, tamanho = '' }) {
 // ---------------------------------------------------------------------------
 // Carregamento
 // ---------------------------------------------------------------------------
-export function Carregar({ texto = 'A carregar…' }) {
+// "arranque" marca o spinner de ecrã inteiro que aparece antes de a app
+// existir. O vigia (public/arranque.js) procura essa marca para saber se a app
+// ficou presa a arrancar; sem ela confundia este spinner com o de uma lista a
+// carregar dentro de uma app que já está a funcionar.
+export function Carregar({ texto = 'A carregar…', arranque = false }) {
   return (
-    <div className="carregar">
+    <div className="carregar" data-arranque={arranque ? '1' : undefined}>
       <div className="roda" />
       <span>{texto}</span>
     </div>

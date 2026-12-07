@@ -91,26 +91,45 @@ export function AuthProvider({ children }) {
       setErro(e)
     })
 
+    // Rede de seguranca: se o Firebase nunca responder - acontece quando a
+    // rede engasga e o pedido fica a meio - a app mostra-se na mesma, com o
+    // ecra de entrada, em vez de ficar presa no "A carregar..." para sempre.
+    const desistir = setTimeout(() => setACarregar(false), 10000)
+
     const cancelar = onAuthStateChanged(
       auth,
-      async (u) => {
+      (u) => {
         setUtilizador(u)
-        if (u) {
-          try {
-            const entradaNova = await guardarPerfil(u)
-            if (entradaNova) await registar(u, 'entrada')
-          } catch (e) {
-            console.error('Não foi possível guardar o perfil:', e)
-          }
-        }
+        clearTimeout(desistir)
+
+        // A app aparece JA. Antes esperava-se aqui pelo guardarPerfil(), que
+        // fala com o Firestore; se o Firestore encravasse, o getDoc nunca
+        // resolvia nem rejeitava (o SDK volta a tentar indefinidamente), o
+        // catch nunca disparava e o ecra ficava preso. Saber quem entrou nao
+        // depende do Firestore: depende so do Auth, que ja respondeu.
         setACarregar(false)
+
+        if (u) {
+          // Em segundo plano, sem segurar nada. Se falhar, perde-se uma
+          // contagem de entrada na auditoria e mais nada.
+          guardarPerfil(u)
+            .then((entradaNova) => (entradaNova ? registar(u, 'entrada') : undefined))
+            .catch((e) => {
+              console.error('Não foi possível guardar o perfil:', e)
+            })
+        }
       },
       (e) => {
         setErro(e)
+        clearTimeout(desistir)
         setACarregar(false)
       }
     )
-    return cancelar
+
+    return () => {
+      clearTimeout(desistir)
+      cancelar()
+    }
   }, [])
 
   async function entrarComGoogle() {
