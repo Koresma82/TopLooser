@@ -1,5 +1,30 @@
 # TopLooser — correcção do arranque preso
 
+## 7 de dezembro, 22h30 — o atalho deixa de ficar preso na versão antiga
+
+Até aqui, a cada deploy era preciso apagar o atalho do ecrã inicial e
+voltar a criá-lo para o telemóvel ver a versão nova.
+
+A razão: os ficheiros em `/assets/*` trazem um hash no nome e por isso
+podiam ficar guardados para sempre — mas o `index.html`, que é quem diz
+**quais** são os nomes dessa vez, não tinha regra nenhuma de cache. O
+telefone guardava-o e continuava a pedir os assets velhos. Apagar o atalho
+era a única forma de o obrigar a ir buscar o `index.html` outra vez.
+
+**Feito:** `/`, `/index.html`, `/arranque.js` e `/manifest.webmanifest`
+passam a `max-age=0, must-revalidate`. Isso não quer dizer "descarrega
+sempre" — quer dizer "pergunta sempre se mudou"; se não mudou, a resposta
+é um 304 vazio. Os `/assets/*` continuam imutáveis, como devem ser.
+
+O `arranque.js` e o manifesto precisavam da mesma regra porque estão em
+`public/` e vão para o site com o nome tal e qual, sem hash.
+
+**Nota:** este deploy ainda é apanhado pela cache antiga. É a última vez
+que precisas de apagar o atalho; a partir do seguinte, deixa de ser
+preciso.
+
+---
+
 ## 7 de dezembro, 22h — REVERTIDO: o `_redirects` volta
 
 **O login com a Google deixou de funcionar, no iPhone e no PC.** No

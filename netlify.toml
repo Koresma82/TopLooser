@@ -111,6 +111,46 @@
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 
+# ---------------------------------------------------------------------------
+# O index.html NAO pode ser guardado em cache.
+#
+# Os ficheiros em /assets/* trazem um hash no nome, por isso podem ficar
+# guardados para sempre: quando mudam, mudam de nome. O index.html e que diz
+# QUAIS sao os nomes dessa vez -- e, sem uma regra, a Netlify deixa-o ser
+# guardado. Foi por isso que o atalho no ecra inicial do iPhone continuava a
+# correr a versao antiga depois de cada deploy, e so se desenrascava apagando
+# e voltando a criar o atalho: o telefone tinha o index.html velho e, com ele,
+# os nomes velhos dos assets.
+#
+# O start_url do manifesto e "/", portanto e esse o caminho que o atalho abre.
+#
+# O /arranque.js e o /manifest.webmanifest estao em public/ e vao para o site
+# com o nome tal e qual -- sem hash -- por isso precisam da mesma regra, senao
+# ficam congelados na mesma.
+#
+# max-age=0 + must-revalidate nao quer dizer "descarrega sempre": quer dizer
+# "pergunta sempre se mudou". Se nao mudou, a resposta e um 304 vazio.
+# ---------------------------------------------------------------------------
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/arranque.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
 [[headers]]
   for = "/*"
   [headers.values]
